@@ -1,0 +1,269 @@
+<!doctype html>
+
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Previsor Menstrual — Protótipo</title>
+  <style>
+    :root{
+      --bg:#f6f8fb; --card:#ffffff; --primary:#ff6b8a; --accent:#ffd4dd; --muted:#7b8aa3; --success:#7bd389; --danger:#ffb3c1;
+      --glass: rgba(255,255,255,0.6);
+      font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;background:linear-gradient(180deg,var(--bg),#eaf3ff);display:flex;align-items:center;justify-content:center;padding:20px}.app{
+  width:100%;max-width:420px;background:var(--card);border-radius:16px;box-shadow:0 12px 40px rgba(14,30,37,0.12);overflow:hidden;
+}
+header{display:flex;align-items:center;gap:12px;padding:18px;background:linear-gradient(90deg,var(--primary),#ff8aa6);color:white}
+header h1{font-size:1.1rem;margin:0}
+header p{margin:0;opacity:0.95;font-size:0.85rem;color:rgba(255,255,255,0.95)}
+
+.content{padding:16px}
+.row{display:flex;gap:10px}
+.col{flex:1}
+label{font-size:0.82rem;color:var(--muted);display:block;margin-bottom:6px}
+input[type=date], input[type=number], select{width:100%;padding:10px;border-radius:10px;border:1px solid #e6eaf0;background:var(--glass)}
+.control{margin-bottom:12px}
+
+.switch{display:flex;align-items:center;gap:8px}
+.btn{display:inline-block;background:var(--primary);color:white;padding:10px 14px;border-radius:10px;border:none;font-weight:600;cursor:pointer;width:100%}
+.btn.secondary{background:#f1f6ff;color:var(--primary);border:1px solid #e0e8ff}
+
+.small{font-size:0.78rem;color:var(--muted)}
+.result{margin-top:12px;padding:12px;border-radius:12px;background:linear-gradient(180deg,rgba(255,235,240,0.9),white);box-shadow:inset 0 1px 0 rgba(255,255,255,0.6)}
+
+/* calendar */
+.calendar{margin-top:14px}
+table{width:100%;border-collapse:collapse;text-align:center}
+th{padding:8px;font-size:0.78rem;color:var(--muted)}
+td{padding:10px;border-radius:8px;height:44px}
+.empty{background:transparent}
+.menstrual{background:linear-gradient(180deg,var(--danger),#ffd9e0);color:#5b212b;font-weight:700}
+.fertile{background:linear-gradient(180deg,var(--success),#dff8e9);color:#083a16;font-weight:700}
+.predicted{box-shadow:0 4px 14px rgba(255,107,138,0.18);border:2px solid #fff}
+
+.footer{padding:12px;text-align:center;font-size:0.85rem;color:var(--muted)}
+
+/* responsive */
+@media (max-width:420px){ header p{display:none} }
+
+  </style>
+</head>
+<body>
+  <div class="app" role="application" aria-label="Previsor Menstrual">
+    <header>
+      <svg width="44" height="44" viewBox="0 0 24 24" fill="none" aria-hidden><circle cx="12" cy="12" r="10" fill="white" opacity="0.12"/><path d="M12 7a5 5 0 100 10 5 5 0 000-10z" fill="white" opacity="0.18"/><path d="M12 2v3" stroke="white" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div>
+        <h1>Previsor Menstrual</h1>
+        <p>Rápido, privado e local — sem enviar dados.</p>
+      </div>
+    </header><div class="content">
+  <div class="control">
+    <label>Data da última menstruação</label>
+    <input type="date" id="lastDate" />
+    <div class="small">Informe o primeiro dia do sangramento mais recente.</div>
+  </div>
+
+  <div class="row">
+    <div class="col control">
+      <label>Duração média do ciclo (dias)</label>
+      <input type="number" id="cycleLength" min="20" max="45" value="28" />
+    </div>
+    <div class="col control">
+      <label>Duração média do fluxo (dias)</label>
+      <input type="number" id="bleedLength" min="2" max="10" value="5" />
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col control">
+      <label>Idade</label>
+      <input type="number" id="age" min="12" max="100" placeholder="Ex: 25" />
+    </div>
+    <div class="col control">
+      <label>Usa anticoncepcional?</label>
+      <select id="contraceptive">
+        <option value="no">Não</option>
+        <option value="yes">Sim (regular)</option>
+        <option value="yes-hormonal">Sim (hormonal)</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="control switch">
+    <input type="checkbox" id="isPartner" />
+    <label for="isPartner" class="small">Estou vendo como parceiro/namorado(a)</label>
+  </div>
+
+  <button class="btn" id="predictBtn">Prever próxima menstruação</button>
+
+  <div id="resultBox" class="result" style="display:none">
+    <div id="resultText" style="font-weight:700"></div>
+    <div id="advice" class="small" style="margin-top:8px"></div>
+  </div>
+
+  <div class="calendar" id="calendarArea" aria-live="polite"></div>
+
+  <div class="footer">Dados ficam apenas no seu dispositivo. Salvar configurações: <button class="btn secondary" id="saveBtn">Salvar localmente</button></div>
+</div>
+
+  </div><script>
+// Funções utilitárias
+function addDays(date, days){ const d = new Date(date); d.setDate(d.getDate() + days); return d; }
+function daysBetween(a,b){ return Math.round((b - a)/(1000*60*60*24)); }
+function formatBR(d){ return d.toLocaleDateString('pt-BR'); }
+
+// Lógica de previsão
+function predictCycle({lastDate, cycleLength, bleedLength, age, contraceptive}){
+  // variabilidade base (dias) — quanto maior, menos previsível
+  let variability = 3; // padrão
+  if (contraceptive === 'yes' || contraceptive === 'yes-hormonal') variability = 1; // mais regular
+  if (age < 20) variability += 1; // adolescentes podem ter ciclos mais irregulares
+  if (age >= 40) variability += 2; // perimenopausa aumenta variação
+
+  // margem (será usada para sugerir janela)
+  const margin = variability;
+
+  // previsão simples: próxima = última + cycleLength
+  const predicted = addDays(lastDate, cycleLength);
+
+  // período menstrual (sangramento) estimado: começa em 'predicted' e dura bleedLength
+  const periodStart = predicted;
+  const periodDays = Array.from({length: bleedLength}, (_,i)=> addDays(predicted,i));
+
+  // janela fértil: ovulação por volta de 14 dias antes da próxima menstruação
+  // ovulationDay = predicted - 14 (aprox)
+  const ovulation = addDays(predicted, -14);
+  // fertile window = ovulation -5 .. ovulation +1
+  const fertileStart = addDays(ovulation, -5);
+  const fertileDays = Array.from({length: 7}, (_,i)=> addDays(fertileStart,i));
+
+  // criar intervalo de incerteza
+  const early = addDays(predicted, -margin);
+  const late = addDays(predicted, margin);
+
+  return {predicted, periodDays, fertileDays, early, late};
+}
+
+// Mensagens para parceiro
+const partnerMessages = [
+  'Ela pode precisar de espaço — seja paciente ❤️',
+  'Compre um chocolate ou sobremesa — pode ajudar 🍫',
+  'Uma mensagem carinhosa já faz diferença — mande um "tudo bem?"',
+  'Se ofereça para ajudar nas tarefas hoje — pequenos gestos contam',
+  'Abraço e paciência: esse dia pode ser sensível.'
+];
+
+const selfMessages = [
+  'Lembre-se de cuidar de si mesma — hidratante, descanso e calma.',
+  'Se estiver forte, marque lembrete para levar um absorvente extra.',
+  'Faça uma pausa quando sentir necessidade — seu corpo merece cuidado.',
+  'Se os sintomas estiverem intensos, considere consultar um profissional.'
+];
+
+// render do calendário (mês do predicted)
+function renderCalendar(predicted, periodDays, fertileDays, early, late){
+  const area = document.getElementById('calendarArea');
+  const year = predicted.getFullYear();
+  const month = predicted.getMonth();
+  const first = new Date(year, month, 1);
+  const last = new Date(year, month+1, 0);
+
+  let html = '<table aria-label="Calendário">';
+  html += '<tr><th>Dom</th><th>Seg</th><th>Ter</th><th>Qua</th><th>Qui</th><th>Sex</th><th>Sáb</th></tr>';
+
+  let day = 1; let started = false;
+  html += '<tr>';
+  for(let i=0;i<first.getDay();i++) html += '<td class="empty"></td>';
+
+  for(let d=1; d<=last.getDate(); d++){
+    const cur = new Date(year,month,d);
+    const isPeriod = periodDays.some(pd => pd.toDateString() === cur.toDateString());
+    const isFertile = fertileDays.some(fd => fd.toDateString() === cur.toDateString());
+    const isPredicted = cur.toDateString() === predicted.toDateString();
+
+    let classes = [];
+    if (isPeriod) classes.push('menstrual');
+    else if (isFertile) classes.push('fertile');
+    if (isPredicted) classes.push('predicted');
+
+    const cls = classes.join(' ');
+    html += `<td class="${cls}" title="${formatBR(cur)}">${d}</td>`;
+    if (cur.getDay() === 6 && d !== last.getDate()) html += '</tr><tr>';
+  }
+
+  html += '</tr></table>';
+
+  // legenda e incerteza
+  html += '<div style="margin-top:10px;font-size:0.9rem;color:var(--muted)">';
+  html += `<div>Estimativa: <strong>${formatBR(predicted)}</strong> (janela ${formatBR(early)} — ${formatBR(late)})</div>`;
+  html += '<div style="margin-top:6px"><span style="display:inline-block;width:12px;height:12px;background:linear-gradient(180deg,var(--danger),#ffd9e0);border-radius:3px;margin-right:6px;vertical-align:middle"></span>Periodo estimado &nbsp;&nbsp;';
+  html += '<span style="display:inline-block;width:12px;height:12px;background:linear-gradient(180deg,var(--success),#dff8e9);border-radius:3px;margin-right:6px;margin-left:12px;vertical-align:middle"></span>Janela fértil</div>';
+  html += '</div>';
+
+  area.innerHTML = html;
+}
+
+// flux principal
+document.getElementById('predictBtn').addEventListener('click', ()=>{
+  const lastValue = document.getElementById('lastDate').value;
+  const cycleLength = parseInt(document.getElementById('cycleLength').value,10);
+  const bleedLength = parseInt(document.getElementById('bleedLength').value,10);
+  const age = parseInt(document.getElementById('age').value,10) || 0;
+  const contraceptive = document.getElementById('contraceptive').value;
+  const isPartner = document.getElementById('isPartner').checked;
+
+  if(!lastValue){ alert('Por favor informe a data da última menstruação.'); return; }
+  if(!cycleLength || cycleLength < 20){ alert('Informe um ciclo válido (>=20 dias).'); return; }
+
+  const lastDate = new Date(lastValue + 'T00:00:00');
+  const res = predictCycle({lastDate, cycleLength, bleedLength, age, contraceptive});
+
+  // render resultado
+  const box = document.getElementById('resultBox');
+  const text = document.getElementById('resultText');
+  const advice = document.getElementById('advice');
+  box.style.display = 'block';
+  text.textContent = `Próxima menstruação estimada: ${formatBR(res.predicted)}`;
+
+  // mensagem personalizada
+  if(isPartner){
+    const pick = partnerMessages[Math.floor(Math.random()*partnerMessages.length)];
+    advice.textContent = pick;
+  } else {
+    const pick = selfMessages[Math.floor(Math.random()*selfMessages.length)];
+    advice.textContent = pick;
+  }
+
+  renderCalendar(res.predicted, res.periodDays, res.fertileDays, res.early, res.late);
+});
+
+// salvar configurações localmente
+document.getElementById('saveBtn').addEventListener('click', ()=>{
+  const data = {
+    lastDate: document.getElementById('lastDate').value,
+    cycleLength: document.getElementById('cycleLength').value,
+    bleedLength: document.getElementById('bleedLength').value,
+    age: document.getElementById('age').value,
+    contraceptive: document.getElementById('contraceptive').value
+  };
+  localStorage.setItem('menstrual_profile', JSON.stringify(data));
+  alert('Configurações salvas localmente.');
+});
+
+// carregar se houver
+(function load(){
+  const raw = localStorage.getItem('menstrual_profile');
+  if(!raw) return;
+  try{
+    const data = JSON.parse(raw);
+    document.getElementById('lastDate').value = data.lastDate || '';
+    document.getElementById('cycleLength').value = data.cycleLength || 28;
+    document.getElementById('bleedLength').value = data.bleedLength || 5;
+    document.getElementById('age').value = data.age || '';
+    document.getElementById('contraceptive').value = data.contraceptive || 'no';
+  }catch(e){}
+})();
+</script></body>
+</html>
